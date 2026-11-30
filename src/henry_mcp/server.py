@@ -1,6 +1,6 @@
 """henry-mcp: Static compatibility analysis MCP server.
 
-Provides read-only static analysis of EXE/DLL/APK/Kotlin files to assess
+Provides read-only static analysis of EXE/DLL/APK/ELF/Kotlin files to assess
 compatibility between an application and a module. No files are executed,
 injected, or modified.
 """
@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 try:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp import FastMCP  # type: ignore[attr-defined]
 except Exception:
     from mcp.server.mcpserver import MCPServer as FastMCP
 
@@ -50,7 +50,8 @@ def henry_inspect_file(path: str, limit: int = 1000, offset: int = 0) -> str:
 
     Supported formats:
       - Windows PE (EXE / DLL): architecture, imports, exports, dependencies
-      - Android APK: package, SDK, permissions, native libraries, DEX files
+      - Android APK: package, SDK, permissions, native libraries and ABIs, DEX files
+      - ELF native library (.so): architecture, SONAME, DT_NEEDED, JNI exports
       - Kotlin source (.kt): package, imports, classes, functions
 
     Args:
@@ -74,14 +75,15 @@ def henry_analyze_pair(app_path: str, module_path: str,
     Supported pairs:
       - EXE + DLL (Windows PE)
       - APK + Kotlin source (.kt)
-      - APK + native library (PE)
+      - APK + ELF native library (.so): ABI, JNI symbols, packaged dependencies
+      - APK + PE: flagged as incompatible with Android
 
     The result is an evidence-backed inference, not a runtime guarantee.
     No files are loaded or executed.
 
     Args:
         app_path: Path to the application file (EXE or APK).
-        module_path: Path to the module file (DLL or Kotlin source).
+        module_path: Path to the module file (DLL, ELF .so, or Kotlin source).
         limit: Maximum number of findings to return (default 1000).
         offset: Number of findings to skip (default 0).
     """

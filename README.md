@@ -5,10 +5,10 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
 **henry-mcp** is an MCP server for **static compatibility analysis** of
-application/module pairs (EXE+DLL, APK+Kotlin, APK+native library). It
-inspects file structure, imports/exports, permissions, and package information
-to produce **evidence-backed compatibility inferences** — without executing,
-injecting, or modifying any file.
+application/module pairs (EXE+DLL, APK+Kotlin, APK+ELF `.so`, APK+PE). It
+inspects file structure, imports/exports, JNI symbols, permissions, and package
+information to produce **evidence-backed compatibility inferences** — without
+executing, injecting, or modifying any file.
 
 > **Turkish / Türkçe:** henry-mcp, EXE+DLL, APK+Kotlin ve APK+native
 > kütüphane çiftlerinin statik uyumluluğunu analiz eden bir MCP sunucusudur.
@@ -34,7 +34,8 @@ injecting, or modifying any file.
 |--------|-----------|-------------------|
 | Windows PE (EXE) | `.exe` | Architecture, imports, exports, dependencies, sections |
 | Windows PE (DLL) | `.dll` | Architecture, imports, exports, dependencies, sections |
-| Android APK | `.apk` | Package, min/target/max SDK, permissions, native libs, DEX, components |
+| Android APK | `.apk` | Package, min/target/max SDK, permissions, native libs, native ABIs, DEX, components |
+| ELF native library | `.so` | Architecture, ELF type, SONAME, `DT_NEEDED`, imports/exports, JNI symbols |
 | Kotlin source | `.kt` | Package, imports, classes, functions, integration hints |
 
 ---
@@ -45,27 +46,30 @@ injecting, or modifying any file.
 |------|-------------|
 | EXE + DLL | Windows PE compatibility — same architecture check, missing dependency detection |
 | APK + Kotlin | Android app + source compatibility — package match, Android API hints |
-| APK + PE | Android app + native library (PE) — flagged as incompatible (Android needs ELF `.so`) |
+| APK + ELF `.so` | Android app + native library — ABI presence, JNI symbols, packaged dependencies, integration steps |
+| APK + PE | Android app + Windows native library — flagged as incompatible (Android needs ELF `.so`) |
+
+For APK + ELF pairs, henry-mcp compares the ELF machine type with the APK's
+`lib/<abi>/` directories (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), checks
+for `Java_*` / `JNI_OnLoad` exports, and flags non-system `DT_NEEDED` libraries
+that are not packaged in the APK.
 
 ---
 
 ## Install
 
-### From PyPI (when published)
-```bash
-pip install henry-mcp
-```
+henry-mcp is distributed from GitHub; it is not published on PyPI.
 
-### From GitHub
+### From GitHub (pinned release)
 ```bash
-pip install git+https://github.com/RivaExits0/henry-mcp.git
+pip install "henry-mcp @ git+https://github.com/RivaExits0/henry-mcp.git@v0.1.1"
 ```
 
 ### From Source
 ```bash
 git clone https://github.com/RivaExits0/henry-mcp.git
 cd henry-mcp
-pip install -e .[dev]    # or just `pip install -e .` for production
+pip install -e ".[dev]"    # or just `pip install -e .` for production
 ```
 
 ---
@@ -325,11 +329,21 @@ Response includes a `pagination` object with `total`, `offset`, `limit`, `return
 ## Testing
 
 ```bash
-pip install -e .[dev]
+pip install -e ".[dev]"
 pytest -q
 ```
 
-Tests use generated fixtures (no user-owned EXE/APK required). 25 unit tests + 1 MCP smoke test.
+Tests use generated fixtures (no user-owned EXE/APK required). ELF fixtures are
+compiled with the system C compiler and skipped when no compiler is available.
+33 unit tests + 1 MCP smoke test.
+
+Lint and type checks:
+
+```bash
+pip install -e ".[lint]"
+ruff check src tests
+mypy src/henry_mcp
+```
 
 ---
 
@@ -359,9 +373,14 @@ Tests use generated fixtures (no user-owned EXE/APK required). 25 unit tests + 1
 
 ## Limitations
 
-- PE analysis requires the `pefile` library.
-- APK manifest parsing handles plain XML; binary-compiled manifests use a regex fallback with reduced accuracy.
+- PE analysis uses `pefile`; ELF analysis uses `pyelftools` (both are installed automatically).
+- APK manifests are parsed as XML. Compiled binary AXML is decoded with the
+  optional `androguard` package when installed; otherwise henry-mcp falls back
+  to a best-effort string scan and marks the manifest as partially parsed.
 - Kotlin parsing is regex-based; it does not perform full type resolution.
+- APK ABI compatibility is inferred from `lib/<abi>/` entries; split APKs and
+  ABI overrides in Gradle manifests are not evaluated.
+- Native dependencies are compared by file name only, not by symbol versions.
 - No actual DLL loading, JNI binding, or classpath resolution is tested.
 - Compatibility is an inference, not a guarantee.
 - Findings are stored in-memory only; `henry_reset()` clears them.
@@ -378,13 +397,13 @@ Tests use generated fixtures (no user-owned EXE/APK required). 25 unit tests + 1
 
 ## 📦 Release
 
-- **Latest:** [v0.1.0](https://github.com/RivaExits0/henry-mcp/releases/tag/v0.1.0)
-- **Install from release:** `pip install git+https://github.com/RivaExits0/henry-mcp.git@v0.1.0`
+- **Latest:** [v0.1.1](https://github.com/RivaExits0/henry-mcp/releases/tag/v0.1.1)
+- **Install from release:** `pip install "henry-mcp @ git+https://github.com/RivaExits0/henry-mcp.git@v0.1.1"`
 
 ### Create Release
 ```bash
-git tag -a v0.1.0 -m "henry-mcp v0.1.0: Initial release"
-git push origin v0.1.0
+git tag -a v0.1.1 -m "henry-mcp v0.1.1: ELF support and binary manifest improvements"
+git push origin v0.1.1
 ```
 
 ---

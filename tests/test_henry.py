@@ -5,16 +5,39 @@ EXE/APK files are required.
 """
 
 import os
-import sys
-import json
+import platform
+import shutil
 import struct
+import subprocess
+import sys
+import types
 import zipfile
+
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from henry_mcp.formats import detect_format, inspect_file, FormatError
 from henry_mcp.analyzer import Analyzer
+from henry_mcp.formats import FormatError, detect_format, inspect_file
+
+GCC = shutil.which("gcc") or shutil.which("cc")
+HOST_ABI = {
+    "x86_64": "x86_64",
+    "amd64": "x86_64",
+    "aarch64": "arm64-v8a",
+    "arm64": "arm64-v8a",
+    "armv7l": "armeabi-v7a",
+    "armv8l": "armeabi-v7a",
+    "i686": "x86",
+    "i386": "x86",
+}.get(platform.machine().lower())
+OTHER_ABI = "x86_64" if HOST_ABI != "x86_64" else "arm64-v8a"
+requires_cc = pytest.mark.skipif(
+    GCC is None or sys.platform != "linux",
+    reason="a Linux C compiler is required for ELF fixtures",
+)
+requires_abi = pytest.mark.skipif(HOST_ABI is None, reason="unknown host ABI")
 
 
 # --------------------------------------------------------------------------- #
@@ -93,31 +116,60 @@ def _write_minimal_pe(path: str, is_dll: bool) -> None:
         f.write(pe)
 
 
-def make_apk(path: str) -> str:
+def make_apk(path: str, abi: str = "arm64-v8a",
+             manifest=None, native_entries=None) -> str:
     """Create a minimal APK fixture (ZIP + AndroidManifest.xml)."""
-    manifest = (
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        '<manifest package="com.example.testapp"\n'
-        '  xmlns:android="http://schemas.android.com/apk/res/android"\n'
-        '  android:versionCode="1"\n'
-        '  android:versionName="1.0"\n'
-        '  android:minSdkVersion="21"\n'
-        '  android:targetSdkVersion="34">\n'
-        '  <uses-permission android:name="android.permission.INTERNET"/>\n'
-        '  <uses-permission android:name="android.permission.CAMERA"/>\n'
-        '  <application>\n'
-        '    <activity android:name=".MainActivity">\n'
-        '      <intent-filter>\n'
-        '        <action android:name="android.intent.action.MAIN"/>\n'
-        '      </intent-filter>\n'
-        '    </activity>\n'
-        '  </application>\n'
-        '</manifest>\n'
-    )
+    if manifest is None:
+        manifest = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<manifest package="com.example.testapp"\n'
+            '  xmlns:android="http://schemas.android.com/apk/res/android"\n'
+            '  android:versionCode="1"\n'
+            '  android:versionName="1.0"\n'
+            '  android:minSdkVersion="21"\n'
+            '  android:targetSdkVersion="34">\n'
+            '  <uses-permission android:name="android.permission.INTERNET"/>\n'
+            '  <uses-permission android:name="android.permission.CAMERA"/>\n'
+            '  <application>\n'
+            '    <activity android:name=".MainActivity">\n'
+            '      <intent-filter>\n'
+            '        <action android:name="android.intent.action.MAIN"/>\n'
+            '      </intent-filter>\n'
+            '    </activity>\n'
+            '  </application>\n'
+            '</manifest>\n'
+        )
     with zipfile.ZipFile(path, "w") as zf:
         zf.writestr("AndroidManifest.xml", manifest)
         zf.writestr("classes.dex", b"dex\x0a\x00\x00\x00")
-        zf.writestr("lib/arm64-v8a/libnative.so", b"\x7fELF fake")
+        if abi:
+            zf.writestr(f"lib/{abi}/libnative.so", b"\x7fELF fake")
+        for name, data in (native_entries or {}).items():
+            zf.writestr(name, data)
+    return path
+
+
+def make_elf_so(path: str, jni: bool = True, dep_dir: str = None) -> str:
+    """Compile a real ELF shared object with the host compiler."""
+    if GCC is None:
+        raise RuntimeError("no C compiler available")
+    source = path + ".c"
+    if jni:
+        code = (
+            "#include <stdint.h>\n"
+            "int JNI_OnLoad(void *vm, void *reserved) { (void)vm; (void)reserved; return 0x10006; }\n"
+            "int Java_com_example_Native_add(void *env, void *obj, int a, int b) {\n"
+            "    (void)env; (void)obj; return a + b;\n"
+            "}\n"
+        )
+    else:
+        code = "int plain_add(int a, int b) { return a + b; }\n"
+    with open(source, "w") as f:
+        f.write(code)
+    cmd = [GCC, "-shared", "-fPIC", "-o", path, source]
+    if dep_dir:
+        cmd += ["-L" + dep_dir, "-Wl,--no-as-needed", "-ldep", "-Wl,-rpath,$ORIGIN"]
+    subprocess.run(cmd, check=True, capture_output=True)
     return path
 
 
@@ -461,3 +513,141 @@ def test_predict_failure_scenarios_pagination():
     assert result["pagination"]["limit"] == 1
     assert result["pagination"]["returned"] <= 1
     assert len(result["scenarios"]) <= 1
+
+
+# --------------------------------------------------------------------------- #
+# ELF (.so) support
+# --------------------------------------------------------------------------- #
+
+@requires_cc
+def test_detect_and_inspect_elf_so(tmp_path):
+    so = make_elf_so(str(tmp_path / "libnative.so"))
+    assert detect_format(so) == "elf"
+
+    info = inspect_file(so)
+    assert info["format"] == "elf"
+    assert info["is_shared_object"] is True
+    assert info["architecture"]
+    assert info["machine_hex"]
+    assert info["endianness"] in ("little", "big")
+    assert info["export_count"] >= 2
+    assert "JNI_OnLoad" in info["jni_symbols"]
+    assert any(s.startswith("Java_") for s in info["jni_symbols"])
+    assert info["has_jni_onload"] is True
+
+
+@requires_cc
+def test_inspect_invalid_elf_rejected(tmp_path):
+    p = tmp_path / "broken.so"
+    p.write_bytes(b"\x7fELF" + b"\x00" * 32)
+    with pytest.raises(FormatError):
+        inspect_file(str(p))
+
+
+@requires_cc
+@requires_abi
+def test_apk_reports_native_abis(tmp_path):
+    apk = make_apk(str(tmp_path / "abis.apk"), abi=HOST_ABI)
+    info = inspect_file(apk)
+    assert info["native_abis"] == [HOST_ABI]
+    assert info["native_library_count"] == 1
+
+
+@requires_cc
+@requires_abi
+def test_pair_apk_elf_abi_match(tmp_path):
+    so = make_elf_so(str(tmp_path / "libnative.so"))
+    apk = make_apk(str(tmp_path / "match.apk"), abi=HOST_ABI)
+    result = Analyzer().analyze_pair(apk, so)
+    fields = {f["field"]: f for f in result["findings"]}
+    assert "native_abi_match" in fields
+    assert "present in the APK" in fields["native_abi_match"]["inferred_value"]
+    assert fields["integration_condition"]["observed_value"]["already_packaged"] is True
+    assert "jni_entry_points" in fields
+    assert "JNI entry points detected" in fields["jni_entry_points"]["inferred_value"]
+
+
+@requires_cc
+@requires_abi
+def test_pair_apk_elf_abi_mismatch(tmp_path):
+    so = make_elf_so(str(tmp_path / "libnative.so"))
+    apk = make_apk(str(tmp_path / "mismatch.apk"), abi=OTHER_ABI)
+    result = Analyzer().analyze_pair(apk, so)
+    fields = {f["field"]: f for f in result["findings"]}
+    assert "missing from the APK" in fields["native_abi_match"]["inferred_value"]
+
+    scenarios = Analyzer().predict_failure_scenarios(apk, so)["scenarios"]
+    titles = {s["title"] for s in scenarios}
+    assert "Native ABI mismatch between APK and ELF module" in titles
+
+
+@requires_cc
+@requires_abi
+def test_predict_apk_elf_missing_jni(tmp_path):
+    so = make_elf_so(str(tmp_path / "libnative.so"), jni=False)
+    apk = make_apk(str(tmp_path / "nojni.apk"), abi=HOST_ABI)
+    result = Analyzer().predict_failure_scenarios(apk, so)
+    titles = {s["title"] for s in result["scenarios"]}
+    assert "No JNI entry points exported" in titles
+
+
+@requires_cc
+@requires_abi
+def test_predict_apk_elf_missing_dependency(tmp_path):
+    dep_src = tmp_path / "dep.c"
+    dep_src.write_text("int dep_value(void) { return 42; }\n")
+    subprocess.run([GCC, "-shared", "-fPIC", "-o", str(tmp_path / "libdep.so"),
+                    str(dep_src)], check=True, capture_output=True)
+    so = make_elf_so(str(tmp_path / "libnative.so"), dep_dir=str(tmp_path))
+    info = inspect_file(so)
+    assert "libdep.so" in info["needed"]
+
+    apk = make_apk(str(tmp_path / "nodep.apk"), abi=HOST_ABI)
+    result = Analyzer().predict_failure_scenarios(apk, so)
+    titles = {s["title"] for s in result["scenarios"]}
+    assert "Native dependency not packaged in the APK" in titles
+
+
+def test_apk_binary_manifest_fallback(tmp_path):
+    binary_manifest = b"\x03\x00\x08\x00" + b"not-xml\x00\x01\x02" * 4
+    apk = make_apk(str(tmp_path / "binary.apk"), abi="",
+                   manifest=binary_manifest)
+    info = inspect_file(apk)
+    assert info["format"] == "apk"
+    assert info["manifest_parsed"] is False
+    assert info["manifest_source"] == "binary-regex"
+    assert info["manifest_warnings"]
+
+
+def test_apk_binary_manifest_androguard(tmp_path, monkeypatch):
+    xml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+        'package="com.example.binary" android:minSdkVersion="23"/>'
+    )
+
+    class AXMLPrinter:
+        def __init__(self, data):
+            self.data = data
+
+        def get_xml(self):
+            return xml
+
+    androguard = types.ModuleType("androguard")
+    core = types.ModuleType("androguard.core")
+    axml = types.ModuleType("androguard.core.axml")
+    axml.AXMLPrinter = AXMLPrinter
+    core.axml = axml
+    androguard.core = core
+    monkeypatch.setitem(sys.modules, "androguard", androguard)
+    monkeypatch.setitem(sys.modules, "androguard.core", core)
+    monkeypatch.setitem(sys.modules, "androguard.core.axml", axml)
+
+    binary_manifest = b"\x03\x00\x08\x00" + b"not-xml\x00\x01\x02" * 4
+    apk = make_apk(str(tmp_path / "andro.apk"), abi="",
+                   manifest=binary_manifest)
+    info = inspect_file(apk)
+    assert info["manifest_parsed"] is True
+    assert info["manifest_source"] == "binary-android"
+    assert info["package_name"] == "com.example.binary"
+    assert info["min_sdk"] == "23"
