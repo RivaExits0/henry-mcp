@@ -10,7 +10,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
-from test_henry import make_pe_exe, make_pe_dll, make_apk, make_kt, FIXTURE_DIR
+from test_henry import FIXTURE_DIR, make_apk, make_kt, make_pe_dll, make_pe_exe
 
 
 def _fixture(name: str, maker) -> str:

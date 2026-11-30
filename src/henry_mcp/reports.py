@@ -8,8 +8,9 @@ them.
 from __future__ import annotations
 
 import uuid
+from dataclasses import asdict, dataclass
+from dataclasses import field as dc_field
 from typing import Any, Dict, List, Optional
-from dataclasses import dataclass, field, asdict
 
 
 @dataclass
@@ -23,7 +24,7 @@ class Finding:
     observed_value: Any
     inferred_value: Optional[str] = None
     confidence: str = "low"  # low | medium | high
-    evidence: List[str] = field(default_factory=list)
+    evidence: List[str] = dc_field(default_factory=list)
     notes: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -37,10 +38,10 @@ class Report:
     summary: str
     format: str
     file: str
-    findings: List[Finding] = field(default_factory=list)
-    pagination: Dict[str, int] = field(default_factory=dict)
-    warnings: List[str] = field(default_factory=list)
-    limitations: List[str] = field(default_factory=list)
+    findings: List[Finding] = dc_field(default_factory=list)
+    pagination: Dict[str, int] = dc_field(default_factory=dict)
+    warnings: List[str] = dc_field(default_factory=list)
+    limitations: List[str] = dc_field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {

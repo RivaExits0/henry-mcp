@@ -1,12 +1,12 @@
 [project]
 name = "henry-mcp"
-version = "0.1.0"
-description = "Static compatibility analysis MCP server for EXE/DLL/APK/Kotlin modules"
+version = "0.1.1"
+description = "Static compatibility analysis MCP server for EXE/DLL/APK/ELF/Kotlin modules"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "RivaExits0" }]
-keywords = ["mcp", "model-context-protocol", "static-analysis", "compatibility", "pe", "apk", "kotlin", "reverse-engineering"]
+keywords = ["mcp", "model-context-protocol", "static-analysis", "compatibility", "pe", "apk", "elf", "kotlin", "reverse-engineering"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -23,10 +23,12 @@ classifiers = [
 dependencies = [
     "mcp>=1.0",
     "pefile>=2024.1.8",
+    "pyelftools>=0.29",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+lint = ["ruff>=0.6", "mypy>=1.10"]
 
 [project.scripts]
 henry-mcp = "henry_mcp.server:main"
@@ -46,3 +48,18 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/henry_mcp"]
+ignore_missing_imports = true
