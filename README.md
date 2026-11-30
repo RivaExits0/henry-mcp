@@ -1,6 +1,7 @@
 # henry-mcp
 
 [![CI](https://github.com/RivaExits0/henry-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/RivaExits0/henry-mcp/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/RivaExits0/henry-mcp?label=v0.1.1)](https://github.com/RivaExits0/henry-mcp/releases/tag/v0.1.1)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
@@ -17,6 +18,15 @@ executing, injecting, or modifying any file.
 > enjekte etmez veya değiştirmez.
 
 ---
+
+## ✨ What's New in v0.1.1
+
+- 📦 **ELF `.so` support**: architecture, SONAME, DT_NEEDED, JNI symbols
+- 🔗 **APK + ELF analysis**: ABI matching, missing native dependencies
+- 📱 **Binary AndroidManifest (AXML)**: decoded via optional androguard
+- 📊 **Native ABI reporting**: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`
+- 🧪 **34 tests** (Linux + Windows, Python 3.10–3.12)
+- 📋 **Lint & type checks** (ruff + mypy) in CI
 
 ## 🎯 Quick Use Cases
 
