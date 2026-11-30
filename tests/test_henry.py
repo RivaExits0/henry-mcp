@@ -33,7 +33,10 @@ HOST_ABI = {
     "i386": "x86",
 }.get(platform.machine().lower())
 OTHER_ABI = "x86_64" if HOST_ABI != "x86_64" else "arm64-v8a"
-requires_cc = pytest.mark.skipif(GCC is None, reason="a C compiler is required for ELF fixtures")
+requires_cc = pytest.mark.skipif(
+    GCC is None or sys.platform != "linux",
+    reason="a Linux C compiler is required for ELF fixtures",
+)
 requires_abi = pytest.mark.skipif(HOST_ABI is None, reason="unknown host ABI")
 
 
