@@ -334,7 +334,13 @@ def inspect_apk(path: str) -> Dict[str, Any]:
                 raise FormatError(f"too many ZIP entries ({len(names)} > {MAX_ZIP_ENTRIES})")
 
             # Native libraries (lib/<abi>/<name>.so is the packaged layout)
-            native = [n for n in names if n.endswith(".so") and ("lib/" in n or n.startswith("lib/"))]
+            native = [
+                n for n in names
+                if len(n.split("/")) == 3
+                and n.startswith("lib/")
+                and n.split("/")[1]
+                and n.split("/")[2].endswith(".so")
+            ]
             result["native_libraries"] = sorted(native)[:100]
             result["native_library_count"] = len(native)
             result["has_native_code"] = len(native) > 0

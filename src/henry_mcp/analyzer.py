@@ -251,6 +251,7 @@ class Analyzer:
             )
             for s in scenarios
         ]
+        self._finalize(report)
         # Attach scenarios as a separate field for easy consumption
         out = report.to_dict()
         page = paginate(scenarios, limit, offset)
@@ -620,8 +621,9 @@ class Analyzer:
         if app.get("format") == "apk" and module.get("format") == "elf":
             abi = self._arch_to_abi(module.get("architecture", "")) or "<abi>"
             lib_name = module.get("soname") or module.get("file_name") or "libmodule.so"
-            packaged = {os.path.basename(str(p)) for p in app.get("native_libraries", [])}
-            already_packaged = lib_name in packaged
+            packaged = {str(p).replace("\\", "/") for p in app.get("native_libraries", [])}
+            expected_package_path = f"lib/{abi}/{lib_name}"
+            already_packaged = expected_package_path in packaged
             load_stem = lib_name[3:] if lib_name.startswith("lib") else lib_name
             if load_stem.endswith(".so"):
                 load_stem = load_stem[:-3]
@@ -896,7 +898,12 @@ class Analyzer:
                 ),
             ))
 
-        packaged = {os.path.basename(str(p)) for p in app.get("native_libraries", [])}
+        module_abi = self._arch_to_abi(module_arch)
+        packaged = {
+            os.path.basename(str(p))
+            for p in app.get("native_libraries", [])
+            if not module_abi or str(p).replace("\\", "/").startswith(f"lib/{module_abi}/")
+        }
         missing = []
         for dep in module.get("needed", []):
             dep_name = os.path.basename(str(dep))

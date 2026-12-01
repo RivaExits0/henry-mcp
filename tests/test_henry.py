@@ -362,6 +362,21 @@ def test_explain_finding_roundtrip():
     assert explained["field"] == "architecture"
 
 
+def test_explain_failure_scenario_roundtrip():
+    """Scenario findings are persisted so their IDs can be explained too."""
+    _ensure_fixtures()
+    exe = os.path.join(FIXTURE_DIR, "explain_scenario.exe")
+    dll = os.path.join(FIXTURE_DIR, "explain_scenario.dll")
+    make_pe_exe(exe)
+    make_pe_dll(dll)
+    analyzer = Analyzer()
+    result = analyzer.predict_failure_scenarios(exe, dll)
+    finding_id = result["findings"][0]["id"]
+    explained = analyzer.explain_finding(finding_id)
+    assert explained["finding_id"] == finding_id
+    assert explained["field"] == "failure_scenarios"
+
+
 def test_explain_finding_nonexistent():
     a = Analyzer()
     result = a.explain_finding("nonexistent")
@@ -579,6 +594,24 @@ def test_pair_apk_elf_abi_mismatch(tmp_path):
     scenarios = Analyzer().predict_failure_scenarios(apk, so)["scenarios"]
     titles = {s["title"] for s in scenarios}
     assert "Native ABI mismatch between APK and ELF module" in titles
+
+
+@requires_cc
+@requires_abi
+def test_apk_elf_packaging_is_abi_specific(tmp_path):
+    so = make_elf_so(str(tmp_path / "libnative.so"))
+    other = OTHER_ABI
+    apk = make_apk(
+        str(tmp_path / "wrong_abi.apk"),
+        abi=other,
+        native_entries={"nested/libnative.so": b"not an APK native path"},
+    )
+    result = Analyzer().analyze_pair(apk, so)
+    integration = next(f for f in result["findings"] if f["field"] == "integration_condition")
+    assert integration["observed_value"]["already_packaged"] is False
+    info = inspect_file(apk)
+    assert info["native_library_count"] == 1
+    assert info["native_libraries"] == [f"lib/{other}/libnative.so"]
 
 
 @requires_cc
