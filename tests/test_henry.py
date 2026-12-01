@@ -263,6 +263,29 @@ def test_inspect_apk():
     assert info["native_library_count"] == 1
 
 
+def test_apk_activity_alias_is_reported_as_entry_point(tmp_path):
+    manifest = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<manifest package="com.example.alias" '
+        'xmlns:android="http://schemas.android.com/apk/res/android">'
+        '<application>'
+        '<activity android:name=".MainActivity"/>'
+        '<activity-alias android:name=".Launcher" android:targetActivity=".MainActivity">'
+        '<intent-filter>'
+        '<action android:name="android.intent.action.MAIN"/>'
+        '</intent-filter>'
+        '</activity-alias>'
+        '</application>'
+        '</manifest>'
+    )
+    apk = make_apk(str(tmp_path / "alias.apk"), abi="", manifest=manifest)
+
+    info = inspect_file(apk)
+
+    assert ".Launcher" in info["activities"]
+    assert ".Launcher" in info["entry_points"]
+
+
 def test_inspect_kt():
     _ensure_fixtures()
     p = os.path.join(FIXTURE_DIR, "inspect.kt")

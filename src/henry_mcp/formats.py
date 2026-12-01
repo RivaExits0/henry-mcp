@@ -436,7 +436,8 @@ def _apply_manifest_xml(result: Dict[str, Any], root: ET.Element, source: str) -
     result["permission_count"] = len(perms)
 
     # Components
-    for comp_tag, result_key in (("activity", "activities"), ("service", "services"),
+    for comp_tag, result_key in (("activity", "activities"), ("activity-alias", "activities"),
+                                  ("service", "services"),
                                   ("receiver", "receivers"), ("provider", "providers")):
         items = []
         for elem in root.iter(comp_tag):
@@ -448,7 +449,7 @@ def _apply_manifest_xml(result: Dict[str, Any], root: ET.Element, source: str) -
     # Entry points: activities with MAIN intent filter
     entry_points = []
     for app in root.iter("application"):
-        for act in app.iter("activity"):
+        for act in (*app.iter("activity"), *app.iter("activity-alias")):
             for intent in act.iter("intent-filter"):
                 for action in intent.iter("action"):
                     act_name = action.get(f"{{{ns['android']}}}name") or attr_impl(action, "name", ns)
