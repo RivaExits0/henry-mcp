@@ -1,56 +1,56 @@
-# henry-mcp için AI kullanım kılavuzu
+# AI Usage Guide for henry-mcp
 
-Bu dosya, `henry-mcp` kullanan bir yapay zekânın statik uyumluluk analizini nasıl planlayacağını, hangi dosya çiftini seçeceğini, bulguları nasıl kanıtlayacağını ve sonuçları nasıl sınırlayacağını tanımlar.
+This file explains how an AI agent should plan static compatibility analysis with `henry-mcp`, select file pairs, support every finding with evidence, and state limitations correctly.
 
-## 1. Temel görev tanımı
+## 1. Mission
 
-`henry-mcp` read-only, evidence-backed static compatibility analyzer’dır. PE, APK, ELF ve Kotlin girdilerini analiz eder; format, architecture/ABI, dependencies, exports/imports, APK manifest metadata, components ve entegrasyon koşullarını raporlar.
+`henry-mcp` is a read-only, evidence-backed static compatibility analyzer. It analyzes PE, APK, ELF, and Kotlin inputs and reports format, architecture/ABI, dependencies, imports/exports, APK manifest metadata, components, and integration conditions.
 
-Henry hiçbir dosyayı çalıştırmaz, inject etmez veya değiştirmez. Bulgular runtime garantisi değil, statik gözlem ve açıkça etiketlenmiş çıkarımdır.
+Henry never executes, injects, or modifies a file. Findings are static observations or explicitly labeled inferences, not runtime guarantees.
 
-## 2. Format seçimi
+## 2. Format selection
 
-İlk olarak `henry_inspect_file` ile tek dosya incelemesi yap.
+Start with `henry_inspect_file` for every individual file.
 
-- APK: package, version, min/target/max SDK, permissions, DEX, native libs/ABIs, activities, services, receivers, providers ve entry points.
-- ELF: architecture, shared object tipi, DT_NEEDED, exports ve JNI symbols.
-- PE: EXE/DLL tipi, architecture, imports, exports ve dependencies.
-- Kotlin: package, classes ve functions.
+- APK: package, version, min/target/max SDK, permissions, DEX, native libraries/ABIs, activities, services, receivers, providers, and entry points.
+- ELF: architecture, shared-object type, DT_NEEDED, exports, and JNI symbols.
+- PE: EXE/DLL type, architecture, imports, exports, and dependencies.
+- Kotlin: package, classes, and functions.
 
-Çift analizinde desteklenen ana eşleşmeler:
+Main supported pairings include:
 
-- PE + PE: architecture, imports, exports ve dependency karşılaştırması.
-- APK + Kotlin: package ve Kotlin package gözlemleri.
-- APK + ELF: ABI uyumu, JNI entry point, SONAME ve packaging koşulları.
-- APK + PE: Android/Windows format uyumsuzluğu.
-- APK + APK: yalnızca tool’un desteklediği statik senaryoları kullan; desteklenmeyen alanları uydurma.
+- PE + PE: architecture, imports, exports, and dependency comparison.
+- APK + Kotlin: package observations and Kotlin package comparison.
+- APK + ELF: ABI compatibility, JNI entry points, SONAME, and packaging conditions.
+- APK + PE: Android/Windows format incompatibility.
+- APK + APK: use only scenarios actually supported by the implementation; never invent unsupported comparisons.
 
-## 3. Standart APK akışı
+## 3. Standard APK workflow
 
-1. APK’nın yetkili ve yalnızca statik analiz için kullanılacağını doğrula.
-2. Dosyanın SHA-256, kaynak URL, version ve boyutunu kaydet.
-3. `henry_inspect_file(path, limit, offset)` çağır.
-4. `format=apk` ve `manifest_source` değerini kontrol et.
-5. `manifest_parsed=true` değilse package/SDK/component sonuçlarını düşük güvenli kabul et.
-6. `native_abis`, `native_libraries`, `dex_count`, permission count ve entry points’i çıkar.
-7. APK + gerçek ELF `.so` karşılaştırması gerekiyorsa ZIP içinden kütüphaneyi çalıştırmadan ayrı geçici dosyaya çıkar ve `henry_analyze_pair(apk, so)` çağır.
-8. `henry_predict_failure_scenarios` ile ABI mismatch, missing JNI veya missing dependency senaryolarını üret.
-9. Her ciddi bulgu için `henry_explain_finding(finding_id)` çağır.
-10. Session bulguları karışmasın diye yeni analiz serisinden önce `henry_reset` kullan.
+1. Confirm that the APK is authorized and will be analyzed statically only.
+2. Record SHA-256, source URL, version, and size.
+3. Call `henry_inspect_file(path, limit, offset)`.
+4. Check `format=apk` and `manifest_source`.
+5. If `manifest_parsed` is false, treat package/SDK/component values as low-confidence.
+6. Extract `native_abis`, `native_libraries`, `dex_count`, permission count, and entry points.
+7. If APK + real ELF `.so` analysis is needed, extract the library to a temporary file without executing it and call `henry_analyze_pair(apk, so)`.
+8. Use `henry_predict_failure_scenarios` for ABI mismatch, missing JNI, or missing dependency hypotheses.
+9. Use `henry_explain_finding(finding_id)` for important findings.
+10. Use `henry_reset` before a new analysis series so old session findings do not contaminate the result.
 
-APK’yı çalıştırma, kurma, imzalama veya network’e bağlama. Henry’nin “runtime testing required” notunu rapordan çıkarma.
+Do not install, run, sign, or network-connect the APK. Preserve Henry’s “runtime testing required” limitation in the report.
 
-## 4. Binary manifest parser kuralları
+## 4. Binary manifest rules
 
-Binary AXML için tercih sırası androguard, sonra fallback’tir. `manifest_source=binary-android` ve `manifest_parsed=true` ise package/SDK/components daha güçlü kanıta sahiptir. `binary-regex` veya benzeri fallback’te package/SDK eksik olabilir; warnings alanını mutlaka raporla.
+Use androguard first for binary AXML, then a clearly labeled fallback. `manifest_source=binary-android` and `manifest_parsed=true` provide stronger evidence for package, SDK, and components. `binary-regex` or similar fallback may omit package/SDK values; always report warnings.
 
-`uses-sdk` altındaki `minSdkVersion` ve `targetSdkVersion` değerlerini kontrol et. `activities` listesinde gerçek `<activity>` ve `<activity-alias>` kayıtlarının kaybolmadığını doğrula. Component adının `parentActivity`, `foregroundService` veya başka bir attribute olarak yanlış çıkarıldığını görürsen bunu parser bug’ı say ve regression testi ekle.
+Check `minSdkVersion` and `targetSdkVersion` under the `uses-sdk` child element. Verify that real `<activity>` and `<activity-alias>` entries are both retained. If `parentActivity`, `foregroundService`, or another attribute is incorrectly reported as a component, treat it as a parser bug and add a regression test.
 
 ## 5. `henry_inspect_file`
 
-Tek dosya için ilk araçtır. `limit` ve `offset` ile bulguları sayfala. `info` alanını findings ile birlikte değerlendir; yalnızca findings’e bakarak package veya ABI sonucu çıkarma.
+This is the first tool for one file. Paginate findings with `limit` and `offset`. Evaluate the `info` object together with findings; do not infer package or ABI from findings alone.
 
-Önemli alanlar:
+Important fields include:
 
 - `package_name`, `version_name`, `version_code`
 - `min_sdk`, `target_sdk`, `max_sdk`
@@ -61,29 +61,29 @@ Tek dosya için ilk araçtır. `limit` ve `offset` ile bulguları sayfala. `info
 
 ## 6. `henry_analyze_pair`
 
-APK + ELF’de `native_abi_match` ve `integration_condition` bulgularını kontrol et. “ABI mevcut” yalnızca packaging uyumudur; JNI method binding, Java class declaration, runtime load order ve device API uyumu ayrıca doğrulanmalıdır.
+For APK + ELF, inspect `native_abi_match` and `integration_condition`. “ABI present” proves packaging compatibility only; JNI binding, Java declarations, load order, and device API compatibility still require separate validation.
 
-PE + PE’de architecture match, module dependencies ve exports alanlarını kontrol et. APK + PE için sonuç doğrudan uyumsuzluk olarak raporlanır; Windows DLL’i Android’e yüklenebilir gibi sunulmaz.
+For PE + PE, inspect architecture match, module dependencies, and exports. For APK + PE, report direct incompatibility; do not present a Windows DLL as loadable by Android.
 
 ## 7. `henry_predict_failure_scenarios`
 
-Bu araç kesin crash tahmini yapmaz. Her scenario için title, condition, symptom, cause, evidence, severity, confidence ve validation_needed alanlarını birlikte raporla. “High confidence” statik format/ABI kanıtı olabilir; yine de gerçek runtime testinin yerine geçmez.
+This tool does not prove a crash. Report title, condition, symptom, cause, evidence, severity, confidence, and validation_needed together. High confidence may describe a static format or ABI fact; it still does not replace runtime testing.
 
-## 8. `henry_explain_finding` ve pagination
+## 8. `henry_explain_finding` and pagination
 
-Bir bulgu id’sini açıklarken aynı Analyzer session’ında daha önce üretilmiş olması gerekir. `finding not found` alırsan önce ilgili inspect/pair çağrısını tekrar yap; id uydurma. Büyük raporlarda `limit` ve `offset` kullan, total/has_more değerlerini kontrol et.
+The finding id must come from an earlier call in the same Analyzer session. If it is missing, rerun the relevant inspect/pair call; never invent an id. For large reports, use `limit`, `offset`, `total`, and `has_more`.
 
-## 9. Güvenlik ve etik
+## 9. Security and ethics
 
-- Henry read-only kalmalıdır.
-- APK veya binary’yi çalıştırma.
-- Yetkisiz oyun, DRM veya anti-cheat bypass planlama.
-- Kullanıcı dosyasını değiştirecek işlem gerekiyorsa Forge’ye yönlendir ve Forge’nin dry-run/snapshot kurallarını uygula.
-- Package, permission ve component sonuçlarını güvenlik açığı olarak etiketlemeden önce gözlenen değer ile çıkarımı ayır.
+- Keep Henry read-only.
+- Never execute an APK or binary.
+- Do not plan unauthorized game, DRM, or anti-cheat bypass.
+- Route file mutations to Forge and follow Forge dry-run/snapshot rules.
+- Separate observed values from inferences before labeling permissions or components as security issues.
 
-## 10. Test ve kalite kontrol
+## 10. Tests and quality checks
 
-Python değişikliğinden sonra:
+After Python changes, run:
 
 ```bash
 pytest -q
@@ -91,8 +91,8 @@ ruff check src tests
 mypy src
 ```
 
-APK parser değişikliği için hem sentetik binary-manifest regression testi hem de resmi/gerçek bir APK ile read-only smoke test çalıştır. Parser warning’lerini gizleme. Gerçek APK raporunda kaynak URL ve SHA-256 bulunmalıdır.
+For APK parser changes, run both a synthetic binary-manifest regression test and a read-only smoke test with a real official/authorized APK. Do not hide parser warnings. Real-APK reports must contain a source URL and SHA-256.
 
-## 11. Çıktı standardı
+## 11. Output standard
 
-Rapor sırası: input/hash, detected format, manifest source, parsed status, metadata, permissions/components, native ABIs, findings, evidence, confidence, limitations ve önerilen sonraki araç. “Analiz edildi” ile “çalıştırılıp doğrulandı” ifadelerini kesinlikle karıştırma.
+Use this order: input/hash, detected format, manifest source, parsed status, metadata, permissions/components, native ABIs, findings, evidence, confidence, limitations, and recommended next tool. Never confuse “analyzed” with “executed and verified.”
