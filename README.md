@@ -5,100 +5,77 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
-**henry-mcp** is an MCP server for **static compatibility analysis** of
-application/module pairs (EXE+DLL, APK+Kotlin, APK+ELF `.so`, APK+PE). It
-inspects file structure, imports/exports, JNI symbols, permissions, and package
-information to produce **evidence-backed compatibility inferences** — without
-executing, injecting, or modifying any file.
+**henry-mcp** is a read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for static compatibility analysis. It compares application/module pairs such as **EXE + DLL**, **APK + Kotlin**, **APK + ELF `.so`**, and **APK + PE**, returning structured findings with observed values, inferences, confidence, and evidence.
 
-> **Turkish / Türkçe:** henry-mcp, EXE+DLL, APK+Kotlin ve APK+native
-> kütüphane çiftlerinin statik uyumluluğunu analiz eden bir MCP sunucusudur.
-> Dosya yapısı, import/export, izinler ve paket bilgilerini inceleyerek
-> kanıtla desteklenen uyumluluk tahminleri üretir. Hiçbir dosyayı çalıştırmaz,
-> enjekte etmez veya değiştirmez.
+It inspects file structure, architectures and ABIs, imports/exports, dependencies, JNI symbols, Android package metadata, permissions, and Kotlin declarations. It never executes, loads, injects, patches, or modifies the analyzed files. Results are static inferences, not runtime compatibility guarantees.
 
----
+> **Turkish / Türkçe:** henry-mcp, EXE+DLL, APK+Kotlin ve APK+native kütüphane çiftlerinin statik uyumluluğunu analiz eden bir MCP sunucusudur. Dosyaları çalıştırmaz, enjekte etmez veya değiştirmez; sonuçlar çalışma zamanı garantisi değildir.
 
-## ✨ What's New in v0.1.1
+## Supported formats and pairs
 
-- 📦 **ELF `.so` support**: architecture, SONAME, DT_NEEDED, JNI symbols
-- 🔗 **APK + ELF analysis**: ABI matching, missing native dependencies
-- 📱 **Binary AndroidManifest (AXML)**: decoded via optional androguard
-- 📊 **Native ABI reporting**: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`
-- 🧪 **34 tests** (Linux + Windows, Python 3.10–3.12)
-- 📋 **Lint & type checks** (ruff + mypy) in CI
+| Input | Extracted information |
+|---|---|
+| Windows PE (`.exe`, `.dll`) | EXE/DLL type, architecture, entry point, image base, sections, imports, exports, and dependencies |
+| Android APK (`.apk`) | Package and SDK metadata, permissions, native libraries and ABIs, DEX files, activities, services, receivers, providers, and entry points |
+| ELF native library (`.so`) | Architecture, ELF type, endianness, SONAME, `DT_NEEDED`, imports/exports, and `Java_*`/`JNI_OnLoad` symbols |
+| Kotlin source (`.kt`) | Package, imports, classes, functions, and simple integration hints |
 
-## 🎯 Quick Use Cases
+The pair analyzer directly recognizes these application/module combinations:
 
-- **EXE + DLL** — "Will this DLL load in my EXE?" → Architecture match, missing dependencies, exported symbols
-- **APK + Kotlin** — "Is this Kotlin source compatible with my APK?" → Package match, SDK version, permission alignment
-- **APK + .so** — "Does this native library work with my APK?" → JNI signature match, architecture (ARM64 vs x86)
+- **EXE + DLL:** PE format and architecture checks, dependencies, and exports.
+- **APK + Kotlin:** package and source-level compatibility observations.
+- **APK + ELF `.so`:** ABI presence, JNI entry points, SONAME, packaged library path, and native dependencies.
+- **APK + PE:** explicitly reported as incompatible because Android native libraries must be ELF `.so` files matching the device ABI.
 
-**Important:** henry-mcp performs **static analysis only** — it never executes, injects, or loads any code. Results are evidence-backed inferences, not runtime guarantees.
+For APK + ELF analysis, ABI matching is inferred from `lib/<abi>/` entries. The recognized Android ABI names are `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
 
----
+## Installation
 
-## Supported File Types
+henry-mcp requires Python 3.10 or newer. The package is currently distributed from GitHub rather than PyPI.
 
-| Format | Extension | What is extracted |
-|--------|-----------|-------------------|
-| Windows PE (EXE) | `.exe` | Architecture, imports, exports, dependencies, sections |
-| Windows PE (DLL) | `.dll` | Architecture, imports, exports, dependencies, sections |
-| Android APK | `.apk` | Package, min/target/max SDK, permissions, native libs, native ABIs, DEX, components |
-| ELF native library | `.so` | Architecture, ELF type, SONAME, `DT_NEEDED`, imports/exports, JNI symbols |
-| Kotlin source | `.kt` | Package, imports, classes, functions, integration hints |
+### Install a pinned release
 
----
-
-## Supported Analysis Pairs
-
-| Pair | Description |
-|------|-------------|
-| EXE + DLL | Windows PE compatibility — same architecture check, missing dependency detection |
-| APK + Kotlin | Android app + source compatibility — package match, Android API hints |
-| APK + ELF `.so` | Android app + native library — ABI presence, JNI symbols, packaged dependencies, integration steps |
-| APK + PE | Android app + Windows native library — flagged as incompatible (Android needs ELF `.so`) |
-
-For APK + ELF pairs, henry-mcp compares the ELF machine type with the APK's
-`lib/<abi>/` directories (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), checks
-for `Java_*` / `JNI_OnLoad` exports, and flags non-system `DT_NEEDED` libraries
-that are not packaged in the APK.
-
----
-
-## Install
-
-henry-mcp is distributed from GitHub; it is not published on PyPI.
-
-### From GitHub (pinned release)
 ```bash
-pip install "henry-mcp @ git+https://github.com/RivaExits0/henry-mcp.git@v0.1.1"
+python -m pip install "henry-mcp @ git+https://github.com/RivaExits0/henry-mcp.git@v0.1.1"
 ```
 
-### From Source
+### Install from a checkout
+
 ```bash
 git clone https://github.com/RivaExits0/henry-mcp.git
 cd henry-mcp
-pip install -e ".[dev]"    # or just `pip install -e .` for production
+python -m pip install -e .
 ```
 
----
+For development dependencies, install the test extra:
 
-## Run
+```bash
+python -m pip install -e ".[dev]"
+```
+
+For linting and type checking, install the lint extra:
+
+```bash
+python -m pip install -e ".[lint]"
+```
+
+The required runtime dependencies are `mcp`, `pefile`, and `pyelftools`. Compiled Android AXML manifests can be decoded with the optional `androguard` package; it is not installed by the project’s default extras.
+
+## Running the server
+
+The installed console script is:
 
 ```bash
 henry-mcp
-# or
-python -m henry_mcp
 ```
 
-The server speaks MCP over **stdio**.
+The server runs MCP over **stdio** (`mcp.run(transport="stdio")`). It is intended to be started by an MCP client, not as an HTTP server. The server name exposed by the implementation is `henry`.
 
----
+## MCP client configuration
 
-## Claude Desktop Integration
+### Claude Desktop
 
-Add to `claude_desktop_config.json`:
+Add an entry to `claude_desktop_config.json`:
 
 ```json
 {
@@ -112,13 +89,23 @@ Add to `claude_desktop_config.json`:
 }
 ```
 
-> **Windows:** If installed via pip, `henry-mcp` should be on PATH. Otherwise use full path: `C:\\path\\to\\henry-mcp\\.venv\\Scripts\\henry-mcp.exe`.
+If the command is not on `PATH`, use the absolute path to the installed executable. For example, a Windows virtual-environment installation may use:
 
----
+```json
+{
+  "mcpServers": {
+    "henry-mcp": {
+      "command": "C:\\path\\to\\henry-mcp\\.venv\\Scripts\\henry-mcp.exe",
+      "args": [],
+      "env": {}
+    }
+  }
+}
+```
 
-## OpenCode Integration
+### OpenCode
 
-Add to `opencode.json`:
+Add a local MCP server to `opencode.json`:
 
 ```json
 {
@@ -132,291 +119,85 @@ Add to `opencode.json`:
 }
 ```
 
----
+## Tools
 
-## MCP Tools
+All tool results are returned as JSON text. A typical workflow is to inspect each file, analyze the pair, then request failure scenarios or explain a finding by ID. Findings remain available only in the running server process.
 
-| Tool | Description | When to call |
-|------|-------------|--------------|
-| `henry_inspect_file(path, limit, offset)` | Inspect one file: type, format, architecture, imports/exports, package, permissions. | First, before any other tool. |
-| `henry_analyze_pair(app_path, module_path, limit, offset)` | Compare app + module: format, architecture, dependencies, integration conditions. | After inspecting both files individually. |
-| `henry_predict_failure_scenarios(app_path, module_path, limit, offset)` | Evidence-backed failure scenarios with severity, confidence, validation_needed. | After `analyze_pair`, to see what could go wrong. |
-| `henry_explain_finding(finding_id)` | Explain a previous finding: observed vs inferred value, evidence. | When you want details about a specific finding ID. |
-| `henry_reset()` | Clear all stored analysis findings and reports. | Between unrelated analysis sessions. |
+| Tool | Parameters | Purpose |
+|---|---|---|
+| `henry_inspect_file` | `path`, `limit=1000`, `offset=0` | Inspect one supported file and return format-specific metadata and findings. |
+| `henry_analyze_pair` | `app_path`, `module_path`, `limit=1000`, `offset=0` | Compare an application with a module and report compatibility conditions. |
+| `henry_predict_failure_scenarios` | `app_path`, `module_path`, `limit=1000`, `offset=0` | Generate evidence-backed scenarios with `title`, `condition`, `symptom`, `cause`, `evidence`, `severity`, `confidence`, and `validation_needed`. |
+| `henry_explain_finding` | `finding_id` | Explain a finding previously produced by an analysis tool. |
+| `henry_reset` | none | Clear all in-memory reports and findings. |
 
----
+Example tool calls:
 
-### Tool: `henry_inspect_file`
-
-**Example call:**
 ```json
-{"tool": "henry_inspect_file", "args": {"path": "/path/to/app.exe", "limit": 10, "offset": 0}}
+{"tool":"henry_inspect_file","args":{"path":"/path/to/app.exe","limit":10,"offset":0}}
 ```
 
-**Example output (EXE):**
 ```json
-{
-  "summary": "Static inspection of app.exe (pe).",
-  "format": "pe",
-  "file": "/path/to/app.exe",
-  "info": {
-    "format": "pe",
-    "file_type": "EXE",
-    "architecture": "x64 (amd64)",
-    "machine_hex": "0x8664",
-    "is_dll": false,
-    "entry_point": "0x00001000",
-    "image_base": "0x140001000",
-    "sections": [],
-    "section_count": 0,
-    "imports": [],
-    "import_dll_count": 0,
-    "dependencies": ["kernel32.dll", "user32.dll"],
-    "dependency_count": 2,
-    "exports": [],
-    "export_count": 0
-  },
-  "findings": [...],
-  "pagination": {
-    "total": 5,
-    "offset": 0,
-    "limit": 10,
-    "returned": 5,
-    "has_more": false
-  },
-  "warnings": ["This is a static report only..."],
-  "limitations": ["Static analysis cannot guarantee runtime behaviour..."]
-}
+{"tool":"henry_analyze_pair","args":{"app_path":"/path/to/app.exe","module_path":"/path/to/module.dll"}}
 ```
 
-**Example output (APK):**
 ```json
-{
-  "format": "apk",
-  "info": {
-    "format": "apk",
-    "package_name": "com.example.testapp",
-    "min_sdk": "21",
-    "target_sdk": "34",
-    "permissions": ["android.permission.INTERNET", "android.permission.CAMERA"],
-    "native_libraries": ["lib/arm64-v8a/libnative.so"],
-    "dex_files": ["classes.dex"],
-    "entry_points": [".MainActivity"]
-  },
-  ...
-}
+{"tool":"henry_predict_failure_scenarios","args":{"app_path":"/path/to/app.exe","module_path":"/path/to/module.dll"}}
 ```
 
----
-
-### Tool: `henry_analyze_pair`
-
-**Example call:**
 ```json
-{"tool": "henry_analyze_pair", "args": {"app_path": "/path/to/app.exe", "module_path": "/path/to/module.dll", "limit": 20, "offset": 0}}
+{"tool":"henry_explain_finding","args":{"finding_id":"a1b2c3d4e5f6"}}
 ```
 
-**Example output:**
 ```json
-{
-  "format": "pair",
-  "findings": [
-    {
-      "id": "a1b2c3d4e5f6",
-      "field": "format_pair",
-      "inferred_value": "Supported pair: EXE/DLL on Windows",
-      "confidence": "high",
-      "evidence": ["app=pe, module=pe"]
-    },
-    {
-      "id": "f7e8d9c0b1a2",
-      "field": "architecture_match",
-      "inferred_value": "architectures match",
-      "confidence": "high",
-      "evidence": ["app machine: 0x8664", "module machine: 0x8664"]
-    },
-    {
-      "id": "3h4i5j6k7l8m",
-      "field": "integration_condition",
-      "inferred_value": "Copying a module file next to the application does not cause it to be loaded...",
-      "confidence": "high",
-      "evidence": ["General Windows/Android loading semantics"]
-    }
-  ],
-  "pagination": {...}
-}
+{"tool":"henry_reset","args":{}}
 ```
 
----
+### Pagination
 
-### Tool: `henry_predict_failure_scenarios`
+`henry_inspect_file`, `henry_analyze_pair`, and `henry_predict_failure_scenarios` accept `limit` and `offset`:
 
-**Example call:**
-```json
-{"tool": "henry_predict_failure_scenarios", "args": {"app_path": "/path/to/app.exe", "module_path": "/path/to/module.dll", "limit": 10, "offset": 0}}
-```
+- `limit` is clamped to 1–1000 and defaults to 1000.
+- `offset` defaults to 0 and is clamped to a minimum of 0.
+- Responses include `pagination.total`, `offset`, `limit`, `returned`, and `has_more`.
 
-**Example output:**
-```json
-{
-  "scenarios": [
-    {
-      "title": "Architecture mismatch between EXE and DLL",
-      "condition": "App is x86 (i386), module is x64 (amd64).",
-      "symptom": "LoadLibrary fails with ERROR_BAD_EXE_FORMAT (0xC1) or the process crashes on load.",
-      "cause": "Windows cannot load a DLL built for a different CPU architecture into a process.",
-      "evidence": ["app architecture: x86 (i386)", "module architecture: x64 (amd64)"],
-      "severity": "high",
-      "confidence": "high",
-      "validation_needed": "Rebuild the DLL for the same architecture as the EXE."
-    },
-    {
-      "title": "DLL has no exported functions",
-      "condition": "The DLL exports zero symbols.",
-      "symptom": "GetProcAddress returns NULL for any function name; the module is not callable.",
-      "cause": "No exported entry points means no way for the application to invoke DLL code.",
-      "evidence": ["module export_count: 0"],
-      "severity": "high",
-      "confidence": "high",
-      "validation_needed": "Add __declspec(dllexport) or a .def file to the DLL."
-    }
-  ],
-  "pagination": {...}
-}
-```
+The first two analysis tools paginate `findings`; the failure-scenario tool paginates `scenarios` while also returning report findings.
 
----
+## Safety and limitations
 
-### Tool: `henry_explain_finding`
+- Analysis is read-only. The server does not execute, load, inject, patch, re-sign, or modify input files.
+- Tool paths must refer to existing files. Server-side validation rejects empty paths, path traversal components, and non-files.
+- File inspection rejects empty files and files larger than 200 MB. APKs are limited to 50,000 ZIP entries and a 2 MB manifest; Kotlin sources are limited to 5 MB; ELF symbol iteration is capped at 200,000 symbols.
+- PE parsing uses `pefile`; ELF parsing uses `pyelftools`.
+- Binary AndroidManifest AXML is decoded with `androguard` when available. Without it, the server uses a best-effort string fallback and marks the manifest as only partially parsed.
+- Kotlin analysis is regex-based and does not resolve types, compile code, or verify JVM/Android linkage.
+- APK ABI compatibility is inferred from packaged `lib/<abi>/` paths. Split APKs, Gradle ABI overrides, and device-specific runtime behavior are not evaluated.
+- Native dependencies are compared by library filename; symbol-version compatibility is not checked.
+- The server does not perform actual DLL loading, JNI binding, classpath resolution, or runtime invocation. Copying a module beside an application is not treated as proof that the application will load it.
+- Findings and reports are stored in memory and are lost when the server exits. `henry_reset()` clears them during a session.
 
-**Example call:**
-```json
-{"tool": "henry_explain_finding", "args": {"finding_id": "a1b2c3d4e5f6"}}
-```
+Treat every compatibility conclusion as a hypothesis to validate in an appropriate, isolated runtime environment.
 
-**Example output:**
-```json
-{
-  "finding_id": "a1b2c3d4e5f6",
-  "type": "observation",
-  "file": "/path/to/app.exe + /path/to/module.dll",
-  "field": "architecture_match",
-  "observed_value": {"app": "x64 (amd64)", "module": "x64 (amd64)"},
-  "inferred_value": "architectures match",
-  "confidence": "high",
-  "evidence": ["app machine: 0x8664", "module machine: 0x8664"],
-  "notes": null
-}
-```
+## Testing and development
 
----
-
-### Tool: `henry_reset`
-
-**Example call:**
-```json
-{"tool": "henry_reset", "args": {}}
-```
-
-**Example output:**
-```json
-{"cleared_findings": 12}
-```
-
----
-
-## Pagination (`limit` / `offset`)
-
-All three analysis tools (`henry_inspect_file`, `henry_analyze_pair`, `henry_predict_failure_scenarios`) support `limit` and `offset` for long result lists:
-
-- `limit`: maximum number of items to return (default 1000, max 1000)
-- `offset`: number of items to skip (default 0)
-
-Response includes a `pagination` object with `total`, `offset`, `limit`, `returned`, and `has_more`.
-
----
-
-## Testing
+Install the test dependencies and run the full test suite:
 
 ```bash
-pip install -e ".[dev]"
+python -m pip install -e ".[dev]"
 pytest -q
 ```
 
-Tests use generated fixtures (no user-owned EXE/APK required). ELF fixtures are
-compiled with the system C compiler and skipped when no compiler is available.
-33 unit tests + 1 MCP smoke test.
+The tests generate their own PE/APK/Kotlin fixtures. ELF tests require Linux and an available `gcc` or `cc`; they are skipped when those prerequisites are unavailable. The MCP smoke test starts the installed `henry-mcp` console script over stdio and exercises tool discovery and representative calls.
 
-Lint and type checks:
+Run the same checks used by CI:
 
 ```bash
-pip install -e ".[lint]"
+python -m pip install -e ".[lint]"
 ruff check src tests
 mypy src/henry_mcp
 ```
 
----
-
-## Static Analysis vs Runtime Verification
-
-| | Static Analysis (this tool) | Runtime Verification |
-|---|---|---|
-| What it does | Inspects file structure only | Actually loads and invokes the module |
-| Guarantees | None — inference only | Confirms real behaviour |
-| Safety | Safe, read-only | May execute code |
-| Use case | Quick compatibility check | Final validation before deployment |
-
-**Important:** henry-mcp never executes, injects, patches, or modifies any file. All conclusions are static inferences, not runtime guarantees.
-
----
-
-## Security
-
-- No `shell=True`; all external commands use argument lists (none in first release).
-- No dump execution, injection, patching, re-signing, or file modification.
-- No network access or filesystem scanning beyond user-provided paths.
-- Size limits and parse timeouts protect against oversized/malformed files.
-- Path traversal is rejected.
-- Sensitive content (keys, tokens, passwords) is not dumped; only its presence is noted.
-
----
-
-## Limitations
-
-- PE analysis uses `pefile`; ELF analysis uses `pyelftools` (both are installed automatically).
-- APK manifests are parsed as XML. Compiled binary AXML is decoded with the
-  optional `androguard` package when installed; otherwise henry-mcp falls back
-  to a best-effort string scan and marks the manifest as partially parsed.
-- Kotlin parsing is regex-based; it does not perform full type resolution.
-- APK ABI compatibility is inferred from `lib/<abi>/` entries; split APKs and
-  ABI overrides in Gradle manifests are not evaluated.
-- Native dependencies are compared by file name only, not by symbol versions.
-- No actual DLL loading, JNI binding, or classpath resolution is tested.
-- Compatibility is an inference, not a guarantee.
-- Findings are stored in-memory only; `henry_reset()` clears them.
-
----
-
-## 🔗 Related Projects
-
-- **forge-mcp** — Game modding toolkit (hex, PE, APK, Unity, Unreal, tables). Use for hex editing, signature generation, APK repacking.
-- **emu-mcp** — Isolated function emulation with Unicorn. Use for verifying function behavior with concrete inputs.
-- **crash-mcp** — Crash dump analysis (ELF core + Windows minidump). Use for post-mortem debugging.
-
----
-
-## 📦 Release
-
-- **Latest:** [v0.1.1](https://github.com/RivaExits0/henry-mcp/releases/tag/v0.1.1)
-- **Install from release:** `pip install "henry-mcp @ git+https://github.com/RivaExits0/henry-mcp.git@v0.1.1"`
-
-### Create Release
-```bash
-git tag -a v0.1.1 -m "henry-mcp v0.1.1: ELF support and binary manifest improvements"
-git push origin v0.1.1
-```
-
----
+CI runs Ruff and mypy on Python 3.12, and pytest on Ubuntu and Windows with Python 3.10, 3.11, and 3.12.
 
 ## License
 
