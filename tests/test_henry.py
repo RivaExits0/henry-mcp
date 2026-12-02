@@ -707,3 +707,42 @@ def test_apk_binary_manifest_androguard(tmp_path, monkeypatch):
     assert info["manifest_source"] == "binary-android"
     assert info["package_name"] == "com.example.binary"
     assert info["min_sdk"] == "23"
+
+
+def test_apk_binary_manifest_reads_uses_sdk_and_keeps_activities(tmp_path, monkeypatch):
+    xml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+        'package="com.example.realistic">'
+        '<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>'
+        '<application>'
+        '<activity android:name="com.example.MainActivity"/>'
+        '<service android:name="com.example.SyncService"/>'
+        '</application>'
+        '</manifest>'
+    )
+
+    class AXMLPrinter:
+        def __init__(self, data):
+            self.data = data
+
+        def get_xml(self):
+            return xml
+
+    androguard = types.ModuleType("androguard")
+    core = types.ModuleType("androguard.core")
+    axml = types.ModuleType("androguard.core.axml")
+    axml.AXMLPrinter = AXMLPrinter
+    core.axml = axml
+    androguard.core = core
+    monkeypatch.setitem(sys.modules, "androguard", androguard)
+    monkeypatch.setitem(sys.modules, "androguard.core", core)
+    monkeypatch.setitem(sys.modules, "androguard.core.axml", axml)
+
+    apk = make_apk(str(tmp_path / "realistic-binary.apk"), abi="", manifest=b"binary")
+    info = inspect_file(apk)
+
+    assert info["min_sdk"] == "24"
+    assert info["target_sdk"] == "36"
+    assert info["activities"] == ["com.example.MainActivity"]
+    assert info["services"] == ["com.example.SyncService"]

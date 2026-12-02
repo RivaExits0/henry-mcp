@@ -422,9 +422,17 @@ def _apply_manifest_xml(result: Dict[str, Any], root: ET.Element, source: str) -
     result["package_name"] = root.get("package") or attr("package")
     result["version_code"] = attr("versionCode")
     result["version_name"] = attr("versionName")
-    result["min_sdk"] = attr("minSdkVersion")
-    result["target_sdk"] = attr("targetSdkVersion")
-    result["max_sdk"] = attr("maxSdkVersion")
+    uses_sdk = next(iter(root.iter("uses-sdk")), None)
+    if uses_sdk is not None:
+        result["min_sdk"] = uses_sdk.get(f"{{{ns['android']}}}minSdkVersion")
+        result["target_sdk"] = uses_sdk.get(f"{{{ns['android']}}}targetSdkVersion")
+        result["max_sdk"] = uses_sdk.get(f"{{{ns['android']}}}maxSdkVersion")
+    else:
+        # Keep compatibility with non-standard manifests that put SDK fields on
+        # the root element instead of inside the uses-sdk element.
+        result["min_sdk"] = attr("minSdkVersion")
+        result["target_sdk"] = attr("targetSdkVersion")
+        result["max_sdk"] = attr("maxSdkVersion")
 
     # Permissions (uses-permission)
     perms = []
@@ -444,7 +452,10 @@ def _apply_manifest_xml(result: Dict[str, Any], root: ET.Element, source: str) -
             name = elem.get(f"{{{ns['android']}}}name") or attr_impl(elem, "name", ns)
             if name:
                 items.append(name)
-        result[result_key] = items[:100]
+        # activity and activity-alias share one output field; do not let the
+        # second pass erase activities when no aliases are present.
+        existing = result.get(result_key, [])
+        result[result_key] = list(dict.fromkeys([*existing, *items]))[:100]
 
     # Entry points: activities with MAIN intent filter
     entry_points = []
