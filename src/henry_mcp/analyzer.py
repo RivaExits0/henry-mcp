@@ -793,20 +793,32 @@ class Analyzer:
                 validation_needed="Add __declspec(dllexport) or a .def file to the DLL.",
             ))
 
-        # Mechanism missing
-        scenarios.append(self._scenario(
-            title="No explicit DLL-loading mechanism detected in the EXE",
-            condition="The EXE import table does not obviously reference LoadLibrary/GetProcAddress.",
-            symptom="Even if placed next to the EXE, the DLL is not loaded automatically.",
-            cause="Static analysis cannot confirm the EXE has code to locate and load the DLL.",
-            evidence=[
-                f"EXE imports: {[i['dll'] for i in app.get('imports', [])][:10]}",
-                "No static evidence of a plugin loader",
-            ],
-            severity="medium",
-            confidence="low",
-            validation_needed="Search the EXE for LoadLibrary / GetProcAddress calls or plugin registration code.",
-        ))
+        # Mechanism missing: only report this when the import table provides
+        # no recognizable dynamic-loader API. Do not emit it unconditionally.
+        loader_functions = {
+            "loadlibrarya", "loadlibraryw", "loadlibraryexa", "loadlibraryexw",
+            "loadpackagedlibrary", "getprocaddress",
+        }
+        imported_functions = {
+            str(function).lower()
+            for entry in app.get("imports", [])
+            for function in entry.get("functions", [])
+        }
+        has_loader = bool(imported_functions & loader_functions)
+        if not has_loader:
+            scenarios.append(self._scenario(
+                title="No explicit DLL-loading mechanism detected in the EXE",
+                condition="The EXE import table does not obviously reference LoadLibrary/GetProcAddress.",
+                symptom="Even if placed next to the EXE, the DLL is not loaded automatically.",
+                cause="Static analysis cannot confirm the EXE has code to locate and load the DLL.",
+                evidence=[
+                    f"EXE imports: {[i['dll'] for i in app.get('imports', [])][:10]}",
+                    "No static evidence of a plugin loader",
+                ],
+                severity="medium",
+                confidence="low",
+                validation_needed="Search the EXE for LoadLibrary / GetProcAddress calls or plugin registration code.",
+            ))
 
         return scenarios
 

@@ -28,6 +28,11 @@ def _to_json(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False, default=str)
 
 
+def _error_json(exc: object) -> str:
+    """Serialize tool failures using the same JSON object contract as results."""
+    return _to_json({"error": str(exc)})
+
+
 def _validate_path(path: str) -> str:
     """Basic path validation: must exist and be a file."""
     if not path or not isinstance(path, str):
@@ -64,7 +69,7 @@ def henry_inspect_file(path: str, limit: int = 1000, offset: int = 0) -> str:
         result = analyzer.inspect_file(path, limit=limit, offset=offset)
         return _to_json(result)
     except Exception as exc:
-        return f"error: {exc}"
+        return _error_json(exc)
 
 
 @mcp.tool()
@@ -93,7 +98,7 @@ def henry_analyze_pair(app_path: str, module_path: str,
         result = analyzer.analyze_pair(app_path, module_path, limit=limit, offset=offset)
         return _to_json(result)
     except Exception as exc:
-        return f"error: {exc}"
+        return _error_json(exc)
 
 
 @mcp.tool()
@@ -118,7 +123,7 @@ def henry_predict_failure_scenarios(app_path: str, module_path: str,
                                                     limit=limit, offset=offset)
         return _to_json(result)
     except Exception as exc:
-        return f"error: {exc}"
+        return _error_json(exc)
 
 
 @mcp.tool()
@@ -134,11 +139,11 @@ def henry_explain_finding(finding_id: str) -> str:
     """
     try:
         if not finding_id or not isinstance(finding_id, str):
-            return "error: finding_id must be a non-empty string"
+            return _error_json("finding_id must be a non-empty string")
         result = analyzer.explain_finding(finding_id)
         return _to_json(result)
     except Exception as exc:
-        return f"error: {exc}"
+        return _error_json(exc)
 
 
 @mcp.tool()
@@ -152,7 +157,7 @@ def henry_reset() -> str:
         result = analyzer.reset()
         return _to_json(result)
     except Exception as exc:
-        return f"error: {exc}"
+        return _error_json(exc)
 
 
 def main() -> None:

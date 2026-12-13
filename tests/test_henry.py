@@ -351,6 +351,18 @@ def test_predict_failure_scenarios_pe():
     assert len(result["scenarios"]) >= 1
 
 
+def test_pe_loader_warning_only_without_loader_imports():
+    analyzer = Analyzer()
+    app = {"imports": [{"dll": "kernel32.dll", "functions": ["LoadLibraryW"]}]}
+    module = {"architecture": "x64 (amd64)", "dependencies": [], "export_count": 1}
+    scenarios = analyzer._pe_failure_scenarios(app, module)
+    assert not any("loading mechanism" in scenario["title"] for scenario in scenarios)
+
+    app["imports"] = [{"dll": "user32.dll", "functions": ["MessageBoxW"]}]
+    scenarios = analyzer._pe_failure_scenarios(app, module)
+    assert any("loading mechanism" in scenario["title"] for scenario in scenarios)
+
+
 def test_predict_failure_scenarios_apk_pe():
     """APK + PE should produce a cross-platform failure scenario."""
     _ensure_fixtures()
@@ -635,6 +647,23 @@ def test_apk_elf_packaging_is_abi_specific(tmp_path):
     info = inspect_file(apk)
     assert info["native_library_count"] == 1
     assert info["native_libraries"] == [f"lib/{other}/libnative.so"]
+
+
+@requires_cc
+@requires_abi
+def test_apk_membership_checks_use_native_libraries_beyond_display_limit(tmp_path):
+    so = make_elf_so(str(tmp_path / "libtarget.so"))
+    entries = {f"lib/{HOST_ABI}/lib{index:03d}.so": b"fake" for index in range(100)}
+    entries[f"lib/{HOST_ABI}/libtarget.so"] = b"fake"
+    apk = make_apk(str(tmp_path / "many-libs.apk"), abi="", native_entries=entries)
+
+    info = inspect_file(apk)
+    assert info["native_library_count"] == 101
+    assert f"lib/{HOST_ABI}/libtarget.so" in info["native_libraries"]
+
+    result = Analyzer().analyze_pair(apk, so)
+    integration = next(f for f in result["findings"] if f["field"] == "integration_condition")
+    assert integration["observed_value"]["already_packaged"] is True
 
 
 @requires_cc

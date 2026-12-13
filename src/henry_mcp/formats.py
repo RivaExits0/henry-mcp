@@ -341,7 +341,9 @@ def inspect_apk(path: str) -> Dict[str, Any]:
                 and n.split("/")[1]
                 and n.split("/")[2].endswith(".so")
             ]
-            result["native_libraries"] = sorted(native)[:100]
+            # Keep the complete set for compatibility checks. Display/report
+            # layers apply their own pagination without losing membership data.
+            result["native_libraries"] = sorted(native)
             result["native_library_count"] = len(native)
             result["has_native_code"] = len(native) > 0
             abis = set()

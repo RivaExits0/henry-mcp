@@ -118,5 +118,26 @@ def test_mcp_smoke():
     print("MCP SMOKE TEST PASSED")
 
 
+def test_mcp_tool_errors_are_json_objects():
+    """Tool failures must remain parseable structured MCP content."""
+    from henry_mcp.server import (
+        henry_analyze_pair,
+        henry_explain_finding,
+        henry_inspect_file,
+        henry_predict_failure_scenarios,
+    )
+
+    errors = [
+        henry_inspect_file("/no/such/file"),
+        henry_analyze_pair("/no/such/app", "/no/such/module"),
+        henry_predict_failure_scenarios("/no/such/app", "/no/such/module"),
+        henry_explain_finding(""),
+    ]
+    for text in errors:
+        parsed = json.loads(text)
+        assert isinstance(parsed, dict)
+        assert isinstance(parsed["error"], str)
+
+
 if __name__ == "__main__":
     test_mcp_smoke()
