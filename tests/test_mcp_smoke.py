@@ -29,11 +29,17 @@ def test_mcp_smoke():
     from mcp.client.stdio import stdio_client
 
     async def main():
+        env_path = os.path.dirname(sys.executable)
+        path = os.pathsep.join(filter(None, [env_path, os.environ.get("PATH", "")]))
         params = StdioServerParameters(
             command="henry-mcp",
             args=[],
             cwd=ROOT,
-            env={**os.environ, "PYTHONPATH": os.path.join(ROOT, "src")}
+            env={
+                **os.environ,
+                "PATH": path,
+                "PYTHONPATH": os.path.join(ROOT, "src"),
+            },
         )
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as s:
