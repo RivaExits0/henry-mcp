@@ -13,7 +13,7 @@ from typing import Any
 
 try:
     from mcp.server.fastmcp import FastMCP  # type: ignore[attr-defined]
-except Exception:
+except ImportError:  # mcp v2 renamed FastMCP to MCPServer
     from mcp.server.mcpserver import MCPServer as FastMCP
 
 from henry_mcp.analyzer import Analyzer

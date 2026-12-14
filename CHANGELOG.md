@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- MCP error and compatibility contracts.
+- Parse binary APK SDK versions and activities.
+- Report APK `activity-alias` correctly as an entry point.
+- Analyzer report and ABI packaging checks.
+
+### Changed
+- MCP smoke test runner uses the active Python environment; documentation
+  and AI skill guide updates.
+
 ## [0.1.1] - 2026-11-30
 
 ### Added
@@ -58,5 +70,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Size limits and parse timeouts
 - No network access or filesystem scanning beyond user-provided paths
 
+[Unreleased]: https://github.com/RivaExits0/henry-mcp/compare/v0.1.1...HEAD
 [0.1.1]: https://github.com/RivaExits0/henry-mcp/releases/tag/v0.1.1
 [0.1.0]: https://github.com/RivaExits0/henry-mcp/releases/tag/v0.1.0
